@@ -636,7 +636,7 @@ const STR = {
     ob5_legal:"Conformément au RGPD, les publicités personnalisées nécessitent votre consentement. Google AdMob et ses partenaires peuvent utiliser un identifiant publicitaire pour diffuser et mesurer les annonces. Vous pouvez modifier ou retirer ce choix à tout moment dans Réglages. La géolocalisation sert uniquement à la météo et n'est pas conservée sur un serveur. <a href='https://standesv.github.io/CycloScore/' target='_blank' rel='noopener'>Politique de confidentialité</a>.",
     ob_back:"Retour", ob_next:"Suivant", ob_start_btn:"Commencer",
     band_good:"Favorable", band_warn:"Mitigé", band_bad:"Déconseillé",
-    cap_ice:"Risque de verglas", cap_storm:"Orage annoncé", cap_gust:"Rafales violentes",
+    cap_ice:"Risque de verglas", cap_storm:"Orage annoncé", cap_gust:"Rafales violentes", cap_rain:"Pluie : chaussée glissante",
     dom_good:"conditions globalement bonnes", reason_good:"Conditions globalement bonnes", damp_note:"Bruine possible — route humide",
     gear_none:"Tenue classique — rien de particulier à prévoir.",
     gear_hint_taff:"pour ton trajet", gear_hint_sport:"pour ta sortie",
@@ -731,7 +731,7 @@ const STR = {
     ob5_legal:"Under the GDPR, personalized ads require your consent. Google AdMob and its partners may use an advertising identifier to serve and measure ads. You can change or withdraw this choice anytime in Settings. Location is used only for weather and is not stored on a server. <a href='https://standesv.github.io/CycloScore/' target='_blank' rel='noopener'>Privacy policy</a>.",
     ob_back:"Back", ob_next:"Next", ob_start_btn:"Start",
     band_good:"Good", band_warn:"Mixed", band_bad:"Not advised",
-    cap_ice:"Ice risk", cap_storm:"Storm expected", cap_gust:"Violent gusts",
+    cap_ice:"Ice risk", cap_storm:"Storm expected", cap_gust:"Violent gusts", cap_rain:"Rain: slippery road",
     dom_good:"overall good conditions", reason_good:"Overall good conditions", damp_note:"Possible drizzle — wet roads",
     gear_none:"Normal outfit — nothing special needed.",
     gear_hint_taff:"for your commute", gear_hint_sport:"for your ride",
@@ -876,24 +876,30 @@ function scoreHour(h, mode, sens){
   if(h.code>=95){ cap = Math.min(cap,15); caps.push(tr("cap_storm")); }
   if(h.gust > 60){ cap = Math.min(cap,25); caps.push(tr("cap_gust")); }
 
-  // plafond selon le TYPE de temps (code WMO) : une heure "pluie" ne peut pas bien scorer,
-  // ce qui écarte nettement une journée pluvieuse d'une journée ensoleillée.
+  // plafond selon le TYPE de temps (code WMO) : rouler sous la pluie reste dangereux
+  // (chaussée glissante, freinage et visibilité dégradés) → la vraie pluie bascule dans le rouge,
+  // ce qui écarte nettement une journée pluvieuse d'une journée ensoleillée, même bien équipé.
   let codeCeil = 100;
-  if(h.code>=71 && h.code<=77) codeCeil = 40;       // neige
-  else if(h.code>=85 && h.code<=86) codeCeil = 42;  // averses de neige
-  else if(h.code>=61 && h.code<=67) codeCeil = 50;  // pluie
-  else if(h.code>=80 && h.code<=82) codeCeil = 56;  // averses
-  else if(h.code>=51 && h.code<=57) codeCeil = 66;  // bruine
+  if(h.code>=71 && h.code<=77) codeCeil = 28;       // neige
+  else if(h.code>=85 && h.code<=86) codeCeil = 30;  // averses de neige
+  else if(h.code>=61 && h.code<=67) codeCeil = 34;  // pluie
+  else if(h.code>=80 && h.code<=82) codeCeil = 38;  // averses
+  else if(h.code>=51 && h.code<=57) codeCeil = 54;  // bruine
   cap = Math.min(cap, codeCeil);
 
-  // plafond selon l'intensité de pluie mesurée
-  if(h.rain >= 4) cap = Math.min(cap, 36);
-  else if(h.rain >= 1.5) cap = Math.min(cap, 48);
-  else if(h.rain >= 0.4 || (h.prob >= 65 && h.rain >= 0.1)) cap = Math.min(cap, 60);
+  // plafond selon l'intensité de pluie mesurée (durci : l'équipement ne remonte pas la note)
+  if(h.rain >= 4) cap = Math.min(cap, 18);
+  else if(h.rain >= 1.5) cap = Math.min(cap, 28);
+  else if(h.rain >= 0.4 || (h.prob >= 65 && h.rain >= 0.1)) cap = Math.min(cap, 38);
 
   // air saturé : bruine probable / route humide → plafond modéré (pas comme une vraie pluie)
   const damp = isDamp(h, sens);
   if(damp) cap = Math.min(cap, 72);
+
+  // pluie réelle → alerte sécurité explicite : même bien équipé, la chaussée reste glissante
+  const rainingNow = (h.code>=61 && h.code<=67) || (h.code>=80 && h.code<=82)
+                     || h.rain >= 0.4 || (h.prob >= 70 && h.rain >= 0.1);
+  if(rainingNow) caps.push(tr("cap_rain"));
 
   const score = Math.round(clamp(Math.min(base, cap), 0, 100));
   return {score, sub:s, caps, cair:cAir, capped: cap<100, damp};
